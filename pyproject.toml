@@ -1,0 +1,49 @@
+[project]
+name = "offline-rag"
+version = "0.1.0"
+description = "Ask questions about your own PDFs, fully offline on a Mac, with a local LLM (Splash or oMLX)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES"]
+requires-python = ">=3.12"
+authors = [{ name = "Stefan Wittmann" }]
+keywords = ["rag", "offline", "local-llm", "apple-silicon", "mlx", "pdf", "obsidian"]
+dependencies = [
+    "fastapi>=0.168",
+    "langchain-core>=1.9.5,<2",
+    "langchain-openai>=1.8.10,<2",
+    "pdfplumber>=0.11.11,<0.12",
+    "pillow>=13",
+    "pillow-heif>=1.9",
+    "pydantic>=2.14,<3",
+    "pydantic-ai-slim[openai]>=2.81",
+    "pypdfium2>=5.15,<6",
+    "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.34",
+    "pyyaml>=6.0.5",
+    "uvicorn>=0.58",
+]
+
+[project.urls]
+Repository = "https://github.com/StefanWittmann/offline-rag"
+
+[project.scripts]
+offline-rag = "offline_rag.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=9.2", "pytest-asyncio>=1.5", "httpx>=0.29"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["offline_rag"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "slow: slow deterministic PDF tests (skip with -m 'not slow')",
+    "modell: needs a running model server",
+]

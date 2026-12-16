@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>offline-rag</title>
+<link rel="stylesheet" href="statisch/github-11.12.0.min.css">
+<link rel="stylesheet" href="statisch/github-dark-11.12.0.min.css" media="(prefers-color-scheme: dark)">
+<!-- Aufbau und Aussehen nach der Chat-Seite von Splash (Apache-2.0), siehe THIRD_PARTY_NOTICES. -->
+<style>
+  * { box-sizing: border-box }
+  :root {
+    color-scheme: light dark;
+    --sidebar: 280px;
+    --bg: #fff; --side: #f9f9f9; --text: #171717; --muted: #727272; --link: #2563eb;
+    --hover: #ececec; --bubble: #f1f1f1; --composer: #fff; --border: #e5e5e5; --shadow: 0 8px 28px #00000012;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #212121; --side: #181818; --text: #ececec; --muted: #9b9b9b; --link: #60a5fa;
+            --hover: #2b2b2b; --bubble: #303030; --composer: #2f2f2f; --border: #424242; --shadow: 0 8px 28px #0005; }
+  }
+  body { margin: 0; color: var(--text); background: var(--bg); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif }
+  button, input, textarea, select { color: inherit; font: inherit }
+  button { border: 0; background: none; cursor: pointer }
+  button:disabled { cursor: default; opacity: .45 }
+  svg { display: block }
+
+  aside { position: fixed; inset: 0 auto 0 0; z-index: 20; overflow-y: auto; width: var(--sidebar); padding: 12px 8px; background: var(--side); border-right: 1px solid var(--border) }
+  .brand { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 10px; font-size: 17px; font-weight: 650; letter-spacing: -.02em }
+  .label { margin: 22px 10px 7px; color: var(--muted); font-size: 12px; font-weight: 600 }
+  .feld { display: flex; gap: 6px; margin: 0 6px }
+  .feld select, .feld input { flex: 1; min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); outline: 0 }
+  .knopf { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 9px; text-align: left }
+  .knopf:hover { background: var(--hover) }
+  .knopf svg { width: 18px; height: 18px }
+  .klein { padding: 7px 10px; border-radius: 9px; color: var(--muted) }
+  .klein:hover { color: var(--text); background: var(--hover) }
+  .liste { display: grid; gap: 2px }
+  .eintrag { position: relative; display: flex; align-items: center; border-radius: 9px; overflow: hidden }
+  .eintrag:hover, .eintrag.active { background: var(--hover) }
+  .eintrag-text { flex: 1; min-width: 0; padding: 8px 10px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap }
+  .eintrag-weg { position: absolute; top: 50%; right: 5px; transform: translateY(-50%); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; color: var(--muted); opacity: 0 }
+  .eintrag:hover .eintrag-weg { opacity: 1 }
+  .eintrag-weg:hover { color: var(--text); background: var(--bubble) }
+  .leer-hinweis { padding: 4px 10px; color: var(--muted); font-size: 13px }
+  #log { margin: 8px 10px 0; color: var(--muted); font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap }
+  #log:empty { display: none }
+
+  main { min-height: 100vh; margin-left: var(--sidebar) }
+  #chat { width: min(760px, 100%); margin: auto; padding: 38px 20px 150px }
+  #empty { position: fixed; top: calc(50% - 58px); left: calc(var(--sidebar) + (100vw - var(--sidebar)) / 2); transform: translateX(-50%); font-size: 25px; font-weight: 600; letter-spacing: -.025em; text-align: center }
+  #empty small { display: block; margin-top: 6px; color: var(--muted); font-size: 14px; font-weight: 400; letter-spacing: 0 }
+  .message { margin: 28px 0; overflow-wrap: anywhere }
+  .user { width: fit-content; max-width: 80%; margin-left: auto; padding: 10px 16px; border-radius: 20px; background: var(--bubble); white-space: pre-wrap }
+  .assistant { padding: 0 4px }
+  .content img { display: block; max-width: 100%; margin: 8px 0; border: 1px solid var(--border); border-radius: 12px }
+  .content blockquote { margin: 0 0 1em; padding-left: 14px; border-left: 2px solid var(--border); color: var(--muted) }
+  .content a { color: var(--link); text-underline-offset: 2px }
+  .content :not(pre) > code { padding: .15em .35em; border-radius: 6px; background: var(--bubble); font-size: .9em }
+  .table-wrap { overflow-x: auto; margin: 0 0 1em }
+  .content table { border-collapse: collapse; width: 100%; overflow-wrap: normal; font-size: .95em }
+  .content th, .content td { padding: 7px 12px; border-bottom: 1px solid var(--border); text-align: left }
+  .content th { color: var(--muted); font-weight: 600 }
+  .content pre { margin: 12px 0; padding: 13px; overflow-x: auto; border: 1px solid var(--border); border-radius: 16px; font-size: 13px }
+  .waiting { width: 18px; height: 18px; border: 2px solid var(--border); border-top-color: var(--text); border-radius: 50%; animation: spin .8s linear infinite }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  .content.streaming > :last-child::after { content: "▍"; margin-left: 1px; animation: blink 1s steps(1) infinite; color: var(--muted, #888); }
+  @keyframes blink { 50% { opacity: 0 } }
+  .stats { margin-top: 12px; color: var(--muted); font-size: 12px }
+  .error { color: #d33 }
+
+  form { position: fixed; left: calc(var(--sidebar) + (100vw - var(--sidebar)) / 2); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 10; display: flex; align-items: flex-end; gap: 8px; width: min(720px, calc(100vw - var(--sidebar) - 28px)); min-height: 54px; transform: translateX(-50%); padding: 9px; border: 1px solid var(--border); border-radius: 28px; background: var(--composer); box-shadow: var(--shadow) }
+  details { margin-bottom: 12px; color: var(--muted); font-size: 14px }
+  details[hidden] { display: none }
+  summary { width: fit-content; cursor: pointer; user-select: none; font-weight: 500 }
+  .reasoning { max-height: 300px; overflow-y: auto; margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--border, #ddd); white-space: pre-wrap }
+  .reasoning.fade-top { --fade-top: transparent }
+  .reasoning.fade-bottom { --fade-bottom: transparent }
+  .reasoning.fade-top, .reasoning.fade-bottom { mask-image: linear-gradient(to bottom, var(--fade-top, #000), #000 20px, #000 calc(100% - 20px), var(--fade-bottom, #000)) }
+  .waiting[hidden] { display: none }
+  .effort[hidden] { display: none }
+  .effort { position: relative; display: flex; flex: none; align-items: center; gap: 5px; padding: 5px 24px 5px 8px; border-radius: 10px; color: var(--muted); font-size: 13px; line-height: 24px; cursor: pointer }
+  .effort:hover, .effort:focus-within { color: var(--text); background: var(--hover) }
+  .effort select { appearance: none; padding: 0; border: 0; outline: 0; color: inherit; background: transparent; font: inherit; cursor: pointer }
+  .effort-chevron { position: absolute; right: 8px; top: 50%; width: 12px; height: 12px; transform: translateY(-50%); pointer-events: none }
+  #attach { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 50%; color: var(--muted) }
+  #attach:hover { color: var(--text); background: var(--hover) }
+  textarea { display: block; flex: 1; width: 100%; max-height: 180px; padding: 6px 0; resize: none; border: 0; outline: 0; background: transparent }
+  textarea::placeholder { color: var(--muted) }
+  #send { width: 34px; height: 34px; flex: none; border-radius: 50%; color: var(--bg); background: var(--text); font-size: 17px }
+  #send:disabled { color: var(--muted); background: var(--hover) }
+
+  @media (max-width: 720px) {
+    :root { --sidebar: 0px }
+    aside { position: static; width: auto; border-right: 0; border-bottom: 1px solid var(--border) }
+    main { min-height: auto }
+    #empty { position: static; transform: none; margin: 40px 0 }
+    form { left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100% - 16px) }
+    textarea, input, select { font-size: 16px }
+  }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">offline-rag</div>
+  <div class="label">Arbeitsbereich</div>
+  <div class="feld"><select id="bereich" aria-label="Arbeitsbereich"></select></div>
+  <div class="feld" style="margin-top:6px">
+    <select id="para" aria-label="PARA-Einordnung" title="PARA: Projekte, Bereiche, Ressourcen, Archiv">
+      <option value="projekte">Projekt</option><option value="bereiche">Bereich</option>
+      <option value="ressourcen">Ressource</option><option value="archiv">Archiv</option>
+    </select>
+  </div>
+  <div class="feld" style="margin-top:6px">
+    <input id="neu" placeholder="neuer-bereich" spellcheck="false" aria-label="Name für neuen Arbeitsbereich">
+    <button id="anlegen" class="klein" type="button">Anlegen</button>
+  </div>
+  <div class="label">Dokumente</div>
+  <nav id="doks" class="liste"></nav>
+  <button id="pdf-knopf" class="knopf" type="button" style="margin-top:4px">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    PDF einlesen
+  </button>
+  <div id="log"></div>
+  <div class="label">Gespräche</div>
+  <button id="new-chat" class="knopf" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6"/><path d="M18 2v8M14 6h8"/></svg>
+    Neues Gespräch
+  </button>
+  <button id="speichern" class="knopf" type="button" disabled title="Als Notiz nach Gespräche/ im Obsidian-Vault">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg>
+    Gespräch speichern
+  </button>
+  <nav id="recents" class="liste"></nav>
+</aside>
+<main><div id="chat"></div></main>
+<form id="form">
+  <button id="attach" type="button" aria-label="PDF einlesen" title="PDF einlesen">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <input id="file-input" type="file" accept="application/pdf" multiple hidden>
+  <textarea id="input" rows="1" placeholder="Frage an die Dokumente" autofocus></textarea>
+  <label class="effort" id="denken-schalter" title="Das Modell denkt vor der Antwort nach (langsamer, oft gründlicher)"><span>Denken</span>
+    <select id="denken" aria-label="Denken">
+      <option value="aus">Aus</option>
+      <option value="auto">Auto</option>
+    </select>
+    <svg class="effort-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
+  </label>
+  <button id="send" aria-label="Fragen">&#8593;</button>
+</form>
+
+<script src="statisch/markdown-it-15.0.2.min.js"></script>
+<script src="statisch/highlight-11.12.0.min.js"></script>
+<script>
+  const $ = s => document.querySelector(s);
+  const chat = $('#chat'), input = $('#input'), send = $('#send'), bereichWahl = $('#bereich');
+  // Denkstufen wie bei Splash: Auto (Standard des Modells), die Stufen von viel nach wenig, Aus.
+  // Die Stufen meldet der Modellserver; ohne Antwort bleiben Aus und Auto.
+  const denkWahl = $('#denken');
+  const stufenName = {minimal: 'Minimal', low: 'Niedrig', medium: 'Mittel', high: 'Hoch',
+                      xhigh: 'Extra hoch', max: 'Maximal'};
+  const stufeTitel = s => stufenName[s] || s;
+  async function denkstufenLaden() {
+    const gemerkt = localStorage.getItem('offline-rag-denken') || 'aus';
+    try {
+      const d = await (await fetch('api/denkstufen')).json();
+      $('#denken-schalter').hidden = d.denkt === null;
+      denkWahl.replaceChildren(...[
+        ['auto', d.standard ? `Auto (${stufeTitel(d.standard)})` : 'Auto'],
+        ...[...(d.stufen || [])].reverse().map(s => [s, stufeTitel(s)]),
+        ['aus', 'Aus'],
+      ].map(([wert, titel]) => Object.assign(document.createElement('option'), {value: wert, textContent: titel})));
+    } catch {}
+    const alt = gemerkt === 'an' ? 'auto' : gemerkt;    // früherer Schalter An/Aus
+    denkWahl.value = [...denkWahl.options].some(o => o.value === alt) ? alt : 'aus';
+  }
+  denkWahl.onchange = () => localStorage.setItem('offline-rag-denken', denkWahl.value);
+  denkstufenLaden();
+  const markdown = window.markdownit({
+    html: false, breaks: true,
+    highlight(source, language) {
+      return language && window.hljs?.getLanguage(language)
+        ? window.hljs.highlight(source, {language, ignoreIllegals: true}).value : '';
+    }
+  });
+  // Links: nur Web- und Mail-Adressen bleiben Links. Bilder: nur die eigenen Abbildungen
+  // des Arbeitsbereichs (/api/okf-images/…) werden geladen, alles andere bleibt Text.
+  const web = url => /^(https?|mailto):/i.test(url ?? '');
+  const eigenesBild = url => /^\/api\/okf-images\//.test(url ?? '');
+  markdown.validateLink = () => true;
+  const renderToken = markdown.renderer.renderToken.bind(markdown.renderer);
+  markdown.renderer.rules.link_open = (t, i, ...a) => {
+    if (!web(t[i].attrGet('href'))) { t[i].attrSet('href', '#'); t[i].attrSet('data-tot', '1'); }
+    t[i].attrSet('target', '_blank'); t[i].attrSet('rel', 'noopener noreferrer');
+    return renderToken(t, i, ...a);
+  };
+  const renderImage = markdown.renderer.rules.image;
+  markdown.renderer.rules.image = (t, i, o, env, self) => eigenesBild(t[i].attrGet('src'))
+    ? renderImage(t, i, o, env, self) : markdown.utils.escapeHtml(t[i].content || '');
+  markdown.renderer.rules.table_open = (t, i, ...a) => '<div class="table-wrap">' + renderToken(t, i, ...a);
+  markdown.renderer.rules.table_close = (t, i, ...a) => renderToken(t, i, ...a) + '</div>';
+
+  const esc = s => markdown.utils.escapeHtml(s);
+  const speicher = 'offline-rag-gespraeche';
+  let bereiche = [], gespraeche = laden(), aktiv = null, nachrichten = [];
+
+  function laden() { try { return JSON.parse(localStorage.getItem(speicher)) || []; } catch { return []; } }
+  function sichern() { try { localStorage.setItem(speicher, JSON.stringify(gespraeche.slice(0, 100))); } catch {} }
+
+  async function bereicheLaden(wahl) {
+    bereiche = await (await fetch('api/bereiche')).json();
+    const alt = wahl || bereichWahl.value || localStorage.getItem('offline-rag-bereich') || '';
+    const namen = bereiche.map(b => b.name);
+    if (alt && !namen.includes(alt)) namen.push(alt);
+    const titel = {projekte: 'Projekte', bereiche: 'Bereiche', ressourcen: 'Ressourcen', archiv: 'Archiv'};
+    const paraVon = n => bereiche.find(b => b.name === n)?.para || 'ressourcen';
+    bereichWahl.innerHTML = Object.keys(titel).map(k => {
+      const drin = namen.filter(n => paraVon(n) === k);
+      return drin.length ? `<optgroup label="${titel[k]}">${drin.map(n => `<option>${esc(n)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+    if (alt) bereichWahl.value = alt;
+    localStorage.setItem('offline-rag-bereich', bereichWahl.value);
+    dokumenteZeigen(); verlaufZeigen();
+    if (!aktiv) leer();
+  }
+  function dokumenteZeigen() {
+    const b = bereiche.find(x => x.name === bereichWahl.value);
+    $('#para').value = b?.para || 'ressourcen'; $('#para').disabled = !b;
+    $('#doks').innerHTML = (b?.dokumente || []).map(d =>
+      `<div class="eintrag"><span class="eintrag-text" title="${esc(d)}">${esc(d)}</span>` +
+      `<button class="eintrag-weg" data-dok="${esc(d)}" title="Entfernen" aria-label="Entfernen">×</button></div>`).join('')
+      || '<div class="leer-hinweis">noch keine</div>';
+  }
+  function verlaufZeigen() {
+    $('#recents').innerHTML = gespraeche.filter(g => g.bereich === bereichWahl.value).map(g =>
+      `<div class="eintrag${g.id === aktiv ? ' active' : ''}"><button class="eintrag-text" data-id="${g.id}">${esc(g.titel)}</button>` +
+      `<button class="eintrag-weg" data-weg="${g.id}" title="Löschen" aria-label="Löschen">×</button></div>`).join('');
+  }
+  function leer() {
+    const b = bereiche.find(x => x.name === bereichWahl.value);
+    chat.innerHTML = `<div id="empty">${b?.dokumente.length ? 'Was möchtest du wissen?' : 'Erst ein PDF einlesen'}` +
+      `<small>${bereichWahl.value ? esc(bereichWahl.value) + (b ? ` · ${b.dokumente.length} Dokument(e), ${b.konzepte} Konzepte` : ' · neu') : 'Links einen Arbeitsbereich anlegen'}</small></div>`;
+  }
+  function neuesGespraech() { aktiv = null; nachrichten = []; leer(); verlaufZeigen(); $('#speichern').disabled = true; input.focus(); }
+  function zeige(rolle, html) {
+    $('#empty')?.remove();
+    chat.insertAdjacentHTML('beforeend', `<div class="message ${rolle}">${html}</div>`);
+    window.scrollTo(0, document.body.scrollHeight);
+    return chat.lastElementChild;
+  }
+  // Kennzahlen unter der Antwort: Zeit bis zum ersten Wort (inkl. Suche), Tempo, Menge, Dauer.
+  const zahl = (x, n = 1) => Number(x).toLocaleString('de-DE', {minimumFractionDigits: n, maximumFractionDigits: n});
+  function statistikZeile(s, rueckfall, gesamt) {
+    s = s || {};
+    const teile = [];
+    if (s.ttft_s != null) teile.push(`TTFT ${zahl(s.ttft_s)} s`);
+    if (s.tok_s != null) teile.push(`${zahl(s.tok_s)} tok/s`);
+    if (s.token) teile.push(`${zahl(s.token, 0)} Token`);
+    if (s.kontext) teile.push(`${zahl(s.kontext, 0)} Kontext`);
+    teile.push(`${zahl(s.gesamt_s ?? gesamt)} s`);
+    if (s.anfragen > 1) teile.push(`${s.anfragen} Anfragen`);
+    if (rueckfall) teile.push('Stichwortsuche');
+    return teile.join(' · ');
+  }
+  // Beim Streamen nur mitrollen, wenn man ohnehin unten ist (wer hochscrollt, wird nicht gestört).
+  function nachUnten() {
+    if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 160)
+      window.scrollTo(0, document.body.scrollHeight);
+  }
+  // Eine Antwortblase: Denk-Kasten (nur wenn es Denktext gibt), Warten, Antworttext.
+  function antwortHtml(denkText, text, live) {
+    return `<details${live ? ' open' : ''}${denkText ? '' : ' hidden'}><summary>Denken</summary>` +
+      `<div class="reasoning"></div></details>` +
+      `<div class="waiting"${live && !text && !denkText ? '' : ' hidden'}></div>` +
+      `<div class="content${live ? ' streaming' : ''}">${text ? markdown.render(text) : ''}</div>`;
+  }
+  function denkFuellen(blase, denkText) {
+    const feld = blase.querySelector('.reasoning');
+    feld.textContent = denkText || '';
+    feld.addEventListener('scroll', () => denkRand(feld), {passive: true});
+    blase.querySelector('details').addEventListener('toggle', () => denkRand(feld));
+  }
+  function denkRand(feld) {
+    feld.classList.toggle('fade-top', feld.scrollTop > 1);
+    feld.classList.toggle('fade-bottom', feld.scrollHeight - feld.clientHeight - feld.scrollTop > 1);
+  }
+  function gespraechZeigen(id) {
+    const g = gespraeche.find(x => x.id === id); if (!g) return;
+    aktiv = id; nachrichten = g.nachrichten; chat.innerHTML = '';
+    for (const n of nachrichten) {
+      if (n.rolle === 'du') { zeige('user', esc(n.text)); continue; }
+      denkFuellen(zeige('assistant', antwortHtml(n.denken || '', n.text, false)), n.denken);
+    }
+    $('#speichern').disabled = !nachrichten.length;
+    verlaufZeigen();
+  }
+
+  bereichWahl.onchange = () => { localStorage.setItem('offline-rag-bereich', bereichWahl.value); dokumenteZeigen(); neuesGespraech(); };
+  $('#anlegen').onclick = () => {
+    const n = $('#neu').value.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(n)) { alert('Name: nur a–z, 0–9 und Bindestrich'); return; }
+    $('#neu').value = ''; aktiv = null; nachrichten = []; bereicheLaden(n);
+  };
+  $('#new-chat').onclick = neuesGespraech;
+  $('#para').onchange = async () => {
+    await fetch(`api/bereiche/${bereichWahl.value}/para`, {method: 'PUT',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({para: $('#para').value})});
+    bereicheLaden(bereichWahl.value);
+  };
+  $('#speichern').onclick = async () => {
+    const g = gespraeche.find(x => x.id === aktiv); if (!g?.nachrichten.length) return;
+    const r = await fetch(`api/bereiche/${g.bereich}/gespraeche`, {method: 'POST',
+      headers: {'Content-Type': 'application/json'}, body: JSON.stringify({titel: g.titel, verlauf: g.nachrichten})});
+    const a = await r.json();
+    $('#log').textContent = r.ok ? `Gespeichert: ${a.datei}` : `Fehler: ${a.detail}`;
+  };
+  $('#recents').onclick = e => {
+    if (e.target.dataset.id) gespraechZeigen(e.target.dataset.id);
+    if (e.target.dataset.weg) {
+      gespraeche = gespraeche.filter(g => g.id !== e.target.dataset.weg); sichern();
+      if (aktiv === e.target.dataset.weg) neuesGespraech(); else verlaufZeigen();
+    }
+  };
+  $('#doks').onclick = async e => {
+    const d = e.target.dataset.dok; if (!d || !confirm(`„${d}“ aus „${bereichWahl.value}“ entfernen?`)) return;
+    await fetch(`api/bereiche/${bereichWahl.value}/dokumente/${d}`, {method: 'DELETE'});
+    bereicheLaden();
+  };
+  chat.onclick = e => { if (e.target.closest('a[data-tot]')) e.preventDefault(); };
+
+  const datei = $('#file-input');
+  $('#pdf-knopf').onclick = $('#attach').onclick = () => {
+    if (!bereichWahl.value) { alert('Zuerst links einen Arbeitsbereich anlegen.'); return; }
+    datei.click();
+  };
+  datei.onchange = async () => {
+    const name = bereichWahl.value, files = [...datei.files]; datei.value = '';
+    if (!files.length) return;
+    const fd = new FormData(); for (const f of files) fd.append('dateien', f);
+    const knoepfe = [$('#pdf-knopf'), $('#attach')]; knoepfe.forEach(k => k.disabled = true);
+    const log = $('#log'); log.textContent = 'Hochladen …';
+    const r = await fetch(`api/bereiche/${name}/einlesen`, {method: 'POST', body: fd});
+    if (!r.ok) { log.textContent = (await r.json()).detail; knoepfe.forEach(k => k.disabled = false); return; }
+    const {auftrag} = await r.json(), t0 = Date.now();
+    const takt = setInterval(async () => {
+      const a = await (await fetch(`api/auftraege/${auftrag}`)).json();
+      const s = Math.round((Date.now() - t0) / 1000);
+      log.textContent = a.meldungen.slice(-6).join('\n') + `\n${s} s`;
+      if (!a.fertig) return;
+      clearInterval(takt); knoepfe.forEach(k => k.disabled = false);
+      const e = a.ergebnis || {};
+      log.textContent = e.fehler?.length ? 'Fehler: ' + e.fehler.join('; ')
+        : `Fertig nach ${s} s: ${e.konzepte} Konzepte, ${e.abbildungen} Abbildungen`;
+      bereicheLaden(name);
+    }, 1000);
+  };
+
+  input.oninput = () => { input.style.height = 'auto'; input.style.height = input.scrollHeight + 'px'; };
+  input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form').requestSubmit(); } };
+  $('#form').onsubmit = async e => {
+    e.preventDefault();
+    const frage = input.value.trim(), name = bereichWahl.value;
+    if (!frage || !name || send.disabled) return;
+    input.value = ''; input.oninput(); send.disabled = true;
+    if (!aktiv) {
+      aktiv = Date.now().toString(36);
+      gespraeche.unshift({id: aktiv, bereich: name, titel: frage.slice(0, 60), nachrichten: []});
+      nachrichten = gespraeche[0].nachrichten;
+    }
+    const verlauf = nachrichten.slice(-12);
+    zeige('user', esc(frage));
+    // Aufbau wie bei Splash: Denk-Kasten (offen, solange geschrieben wird), Warten, Antwort, Zahlen
+    const platz = zeige('assistant', antwortHtml('', '', true));
+    const kasten = platz.querySelector('details'), denkFeld = platz.querySelector('.reasoning'),
+          warten = platz.querySelector('.waiting'), inhalt = platz.querySelector('.content');
+    const t0 = performance.now(), denken = denkWahl.value;
+    let denkText = '';
+    try {
+      const r = await fetch(`api/bereiche/${name}/fragen/strom`, {method: 'POST',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify({frage, verlauf, denken})});
+      if (!r.ok) { const f = await r.json().catch(() => ({})); throw new Error(f.detail || r.status); }
+      // NDJSON: {"t":"denken"|"text","text":bisher} … {"t":"fertig",…} oder {"t":"fehler",…}
+      const leser = r.body.getReader(), dek = new TextDecoder();
+      let puffer = '', a = null;
+      while (!a) {
+        const {value, done} = await leser.read();
+        if (done) break;
+        puffer += dek.decode(value, {stream: true});
+        let i;
+        while (!a && (i = puffer.indexOf('\n')) >= 0) {
+          const ev = JSON.parse(puffer.slice(0, i)); puffer = puffer.slice(i + 1);
+          if (ev.t === 'denken') {
+            denkText = ev.text;
+            const amEnde = denkFeld.scrollHeight - denkFeld.clientHeight - denkFeld.scrollTop <= 1;
+            kasten.hidden = !denkText; denkFeld.textContent = denkText;
+            if (amEnde) denkFeld.scrollTop = denkFeld.scrollHeight;
+            denkRand(denkFeld); warten.hidden = Boolean(denkText || inhalt.textContent); nachUnten();
+          } else if (ev.t === 'text') {
+            // leer = noch nichts Zeigbares (oder Antwort verworfen, Stichwortsuche läuft): warten
+            inhalt.innerHTML = ev.text ? markdown.render(ev.text) : '';
+            warten.hidden = Boolean(ev.text || denkText); nachUnten();
+          } else if (ev.t === 'fehler') {
+            throw new Error(ev.text);
+          } else {
+            a = ev;
+          }
+        }
+      }
+      if (!a) throw new Error('Verbindung abgebrochen');
+      platz.innerHTML = antwortHtml(denkText, a.text, false) +
+        `<div class="stats">${statistikZeile(a.statistik, a.rueckfall, (performance.now() - t0) / 1000)}</div>`;
+      denkFuellen(platz, denkText);
+      nachrichten.push({rolle: 'du', text: frage},
+                       {rolle: 'rag', text: a.text, konzepte: a.konzepte || [], denken: denkText || undefined});
+      sichern(); verlaufZeigen(); $('#speichern').disabled = false;
+    } catch (err) {
+      platz.innerHTML = `<div class="error">Fehler: ${esc(String(err.message || err))}</div>`;
+    }
+    send.disabled = false; input.focus();
+  };
+  bereicheLaden();
+</script>
+</body>
+</html>

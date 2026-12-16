@@ -1,0 +1,18 @@
+# docker compose up --build   →   http://127.0.0.1:8765
+# Vorher Splash auf dem Mac starten, erreichbar für den Container:
+#   scripts/splash-starten.sh --host 0.0.0.0 --allowed-host host.docker.internal
+# Einstellungen aus .env.
+services:
+  offline-rag:
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Im Container heißt der Mac host.docker.internal, nicht 127.0.0.1.
+      MODELL_URL: ${DOCKER_MODELL_URL:-http://host.docker.internal:8000/v1}
+      OFFLINE_RAG_DATEN: /daten
+    volumes:
+      - ${OFFLINE_RAG_DATEN_HOST:-~/offline-rag-daten}:/daten
