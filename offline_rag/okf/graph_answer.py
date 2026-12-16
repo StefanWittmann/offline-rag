@@ -149,6 +149,40 @@ def _prefer_same_page_tables(anchors: list[str], entries: list[dict],
     return out
 
 
+_MAX_PAGE_TEXT_INSERTS = 2
+
+
+def _add_page_text(anchors: list[str], entries: list[dict], meta: dict[str, dict]) -> list[str]:
+    """Put the text section that is running on a figure anchor's page right after the figure.
+    A figure note holds what the vision model read IN the drawing; the words printed AROUND it —
+    footnotes, legends, captions ("* Länge: 2301 mm (ohne Topcase)") — live in the section whose
+    text runs over that page. That section is the last one starting on or before the page
+    (document order breaks ties). Without it the model sees "2301*" but not what the star
+    means. Bounded and dedup'd; skipped for image-intent questions by the caller."""
+    starts: dict[str, list[tuple[int, str]]] = {}
+    for e in entries:
+        if e.get("type") == "section" and isinstance(e.get("page"), int):
+            starts.setdefault(e["path"].split("/", 1)[0], []).append((e["page"], e["path"]))
+    if not starts:
+        return anchors
+    out: list[str] = []
+    inserted = 0
+    for ap in anchors:
+        if ap not in out:
+            out.append(ap)
+        e = meta.get(ap, {})
+        if e.get("type") != "figure" or not isinstance(e.get("page"), int):
+            continue
+        before = [s for s in starts.get(ap.split("/", 1)[0], []) if s[0] <= e["page"]]
+        if not before:
+            continue
+        sp = max(before)[1]
+        if sp not in out and inserted < _MAX_PAGE_TEXT_INSERTS:
+            out.append(sp)
+            inserted += 1
+    return out
+
+
 def build_graph_answer_messages(root, question: str, convo: list, *,
                                 image_intent: bool = False, entries=None) -> list:
     """Anchor via the index → expand 1-hop along `## Related` edges → pack. For an image-intent
@@ -167,6 +201,7 @@ def build_graph_answer_messages(root, question: str, convo: list, *,
     anchors = [h["path"] for h in hits]
     if not image_intent:
         anchors = _prefer_same_page_tables(anchors, entries, meta)
+        anchors = _add_page_text(anchors, entries, meta)
     # Generic/overview prompts, and any query that anchors NOTHING, get the WHOLE small workspace as
     # context instead of dead-ending on "Keine passenden Konzepte gefunden" (see _OVERVIEW_* above).
     if is_overview_intent(question) or not anchors:

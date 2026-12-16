@@ -193,3 +193,46 @@ def test_image_intent_keeps_figure_anchors_unshuffled(tmp_path):
     assert figure_pos != -1
     # table may appear via its own anchor score, but never INSERTED ahead of the figure
     assert table_pos == -1 or figure_pos < table_pos
+
+
+def _fig_footnote_entries():
+    return [
+        {"path": "d/sections/section-014-safe.md", "type": "section", "page": 20},
+        {"path": "d/sections/section-016-heavy-rain.md", "type": "section", "page": 20},
+        {"path": "d/sections/section-017-wartung.md", "type": "section", "page": 23},
+        {"path": "d/figures/page-0021-00.md", "type": "figure", "page": 21},
+        {"path": "d/figures/page-0012-00.md", "type": "figure", "page": 12},
+    ]
+
+
+def test_page_text_section_follows_figure_anchor():
+    # The figure shows "2301*"; the footnote saying what the star means sits in the section that
+    # runs over that page (started on page 20, last in document order) — it must come right after.
+    entries = _fig_footnote_entries()
+    meta = {e["path"]: e for e in entries}
+    out = ga._add_page_text(["d/figures/page-0021-00.md", "d/figures/page-0012-00.md"],
+                            entries, meta)
+    assert out == ["d/figures/page-0021-00.md", "d/sections/section-016-heavy-rain.md",
+                   "d/figures/page-0012-00.md"]
+
+
+def test_page_text_not_duplicated_and_bounded():
+    entries = _fig_footnote_entries() + [
+        {"path": "d/figures/page-0024-00.md", "type": "figure", "page": 24},
+        {"path": "d/figures/page-0025-00.md", "type": "figure", "page": 25},
+    ]
+    meta = {e["path"]: e for e in entries}
+    anchors = ["d/sections/section-016-heavy-rain.md", "d/figures/page-0021-00.md",
+               "d/figures/page-0024-00.md", "d/figures/page-0025-00.md"]
+    out = ga._add_page_text(anchors, entries, meta)
+    assert out.count("d/sections/section-016-heavy-rain.md") == 1
+    assert out.count("d/sections/section-017-wartung.md") == 1
+    assert len(out) == len(anchors) + 1
+
+
+def test_page_text_ignores_figures_before_any_section():
+    entries = [{"path": "d/sections/s.md", "type": "section", "page": 9},
+               {"path": "d/figures/page-0003-00.md", "type": "figure", "page": 3}]
+    meta = {e["path"]: e for e in entries}
+    assert ga._add_page_text(["d/figures/page-0003-00.md"], entries, meta) == [
+        "d/figures/page-0003-00.md"]
