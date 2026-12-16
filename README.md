@@ -22,7 +22,9 @@ Most RAG setups need an embedding model, a vector store, a chunking strategy and
 offline-rag takes a deliberately simple route:
 
 - **Documents become Markdown, not vectors.** Every PDF turns into a folder of small Markdown
-  notes — sections, tables, figures — linked to each other. You can read, grep and version them.
+  notes — sections, tables, figures — linked to each other, following Google's
+  [Open Knowledge Format (OKF)](https://github.com/GoogleCloudPlatform/open-knowledge-format).
+  You can read, grep and version them.
 - **Retrieval is deterministic.** A keyword index finds the anchor notes, one hop along their
   links adds the context. No embeddings, no similarity thresholds to tune.
 - **One model call per answer.** The model writes the answer once, from the retrieved notes.
@@ -47,8 +49,12 @@ flowchart LR
 
 **Ingest.** Text is extracted page by page. Pages that are scanned, or dominated by tables or
 technical drawings, are rendered and read by the vision model, so values that live only in a
-dimension drawing or a spec table become searchable text. The result is a bundle of linked
-notes (`product/`, `sections/`, `figures/`, `tables/`) plus a retrieval index.
+dimension drawing or a spec table become searchable text. The result is an OKF bundle: one
+Markdown file per concept (`product/`, `sections/`, `figures/`, `tables/`), each with a YAML
+header (`type`, `title`, `description`, …) and a `## Related` list of links to neighbouring
+concepts, plus a retrieval index. One deliberate deviation from the spec: links are written as
+Obsidian wikilinks (`[[document/path|Title]]`) instead of plain Markdown links, so the data
+folder opens as an Obsidian vault with a working graph view.
 
 **Answer.** The index picks the anchor notes for the question, their `## Related` links add
 one hop of context, and the model writes a single answer. It starts with a one-line verdict
