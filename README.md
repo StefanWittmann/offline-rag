@@ -11,6 +11,8 @@ with page numbers. The data folder doubles as an [Obsidian](https://obsidian.md)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-black)
 ![Offline](https://img.shields.io/badge/network-not%20required-success)
 
+![The chat page answering from a dimension drawing in a motorcycle manual, with sources, page numbers and live stats](docs/chat.png)
+
 > The command line, the chat page and the answers are in German (`einlesen` = ingest,
 > `fragen` = ask). Documents can be in any language the model reads.
 
